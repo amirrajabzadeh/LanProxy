@@ -10,27 +10,31 @@ using Microsoft.Win32;
 
 namespace LanProxy
 {
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string AppName = "LanProxy";
+        private const string Website = "https://amirrajabzadeh.ir";
+        private const string Repository = "https://github.com/amirrajabzadeh/LanProxy";
 
         private readonly ProxyServer server = new ProxyServer();
         private readonly Settings settings = Settings.Load();
         private readonly float scale;
 
         private readonly Canvas header = new Canvas { Dock = DockStyle.Top };
+        private readonly Canvas dock = new Canvas { Dock = DockStyle.Bottom };
         private readonly Canvas home = new Canvas { Dock = DockStyle.Fill };
         private readonly Panel devices = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
         private readonly Panel options = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, AutoScroll = true };
+        private readonly Canvas about = new Canvas { Dock = DockStyle.Fill };
         private Panel[] pages;
         private int page;
 
         private readonly NumericUpDown httpPort = new NumericUpDown { Minimum = 1, Maximum = 65535 };
         private readonly NumericUpDown socksPort = new NumericUpDown { Minimum = 1, Maximum = 65535 };
-        private readonly TextBox allowed = Ltr(new TextBox());
-        private readonly TextBox user = Ltr(new TextBox { MaxLength = 100 });
-        private readonly TextBox password = Ltr(new TextBox { MaxLength = 100, UseSystemPasswordChar = true });
+        private readonly TextBox allowed = Input(new TextBox());
+        private readonly TextBox user = Input(new TextBox { MaxLength = 100 });
+        private readonly TextBox password = Input(new TextBox { MaxLength = 100, UseSystemPasswordChar = true });
         private readonly CheckBox autoStartProxy = new CheckBox { AutoSize = true };
         private readonly CheckBox runAtLogon = new CheckBox { AutoSize = true };
         private readonly FlatButton firewall = new FlatButton();
@@ -39,13 +43,15 @@ namespace LanProxy
 
         private readonly ListView connections = new ListView
         {
-            Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, ForeColor = Theme.Ink
+            Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None,
+            BackColor = Theme.Back, ForeColor = Theme.Ink, HeaderStyle = ColumnHeaderStyle.None
         };
         private readonly TextBox log = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-            BorderStyle = BorderStyle.None, BackColor = Theme.Soft, ForeColor = Theme.Muted
+            BorderStyle = BorderStyle.None, BackColor = Theme.Surface, ForeColor = Theme.Muted
         };
+        private readonly Canvas columnNames = new Canvas { Dock = DockStyle.Top };
         private readonly Label activeTitle = new Label { Dock = DockStyle.Top, ForeColor = Theme.Muted };
         private readonly Label logTitle = new Label { Dock = DockStyle.Bottom, ForeColor = Theme.Muted };
 
@@ -55,23 +61,32 @@ namespace LanProxy
         private readonly bool startHidden;
         private bool exiting;
 
-        // Clickable areas, filled while painting.
+        // Bytes per second over the last minute, for the chart.
+        private readonly long[] downHistory = new long[60];
+        private readonly long[] upHistory = new long[60];
+        private long lastDown;
+        private long lastUp;
+
+        // Clickable areas.
         private Rectangle powerArea;
         private readonly List<KeyValuePair<Rectangle, string>> copyAreas = new List<KeyValuePair<Rectangle, string>>();
-        private readonly Rectangle[] tabAreas = new Rectangle[3];
-        private readonly Rectangle[] langAreas = new Rectangle[3];
+        private readonly List<KeyValuePair<Rectangle, string>> linkAreas = new List<KeyValuePair<Rectangle, string>>();
+        private readonly Rectangle[] dockAreas = new Rectangle[4];
         private string copied;
         private DateTime copiedAt;
 
         private readonly Font titleFont = Theme.Font(13, true);
-        private readonly Font bigFont = Theme.Font(16, true);
+        private readonly Font bigFont = Theme.Font(15, true);
         private readonly Font normalFont = Theme.Font(10);
         private readonly Font smallFont = Theme.Font(9);
+        private readonly Font tinyFont = Theme.Font(8);
 
-        private static TextBox Ltr(TextBox box)
+        private static TextBox Input(TextBox box)
         {
             box.RightToLeft = RightToLeft.No;
             box.BorderStyle = BorderStyle.FixedSingle;
+            box.BackColor = Theme.Surface;
+            box.ForeColor = Theme.Ink;
             return box;
         }
 
@@ -85,18 +100,28 @@ namespace LanProxy
 
             Text = AppName;
             Font = normalFont;
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            tray.Icon = Icon;
+            Icon = LoadIcon();
+            tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize);
             BackColor = Theme.Back;
             ForeColor = Theme.Ink;
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(600), S(630));
-            MinimumSize = new Size(S(560), S(610));
+            // No Windows frame and one fixed size: the layout is drawn for it.
+            FormBorderStyle = FormBorderStyle.None;
+            MaximizeBox = false;
+            ClientSize = new Size(S(520), S(660));
             StartPosition = FormStartPosition.CenterScreen;
-            header.Height = S(62);
+            header.Height = S(56);
+            dock.Height = S(80);
 
             httpPort.Value = settings.HttpPort;
             socksPort.Value = settings.SocksPort;
+            foreach (var number in new[] { httpPort, socksPort })
+            {
+                number.BackColor = Theme.Surface;
+                number.ForeColor = Theme.Ink;
+                number.BorderStyle = BorderStyle.FixedSingle;
+                number.Controls[0].Visible = false; // the spin buttons cannot be darkened
+            }
             allowed.Text = settings.Allowed;
             user.Text = settings.User;
             password.Text = settings.Password;
@@ -106,17 +131,28 @@ namespace LanProxy
 
             BuildDevicesPage();
             BuildSettingsPage();
-            pages = new Panel[] { home, devices, options };
+            pages = new Panel[] { home, devices, options, about };
             Controls.AddRange(pages);
             Controls.Add(header);
+            Controls.Add(dock);
             ShowPage(0);
 
-            header.Paint += PaintHeader;
-            header.MouseClick += ClickHeader;
-            header.MouseMove += (s, e) => header.Cursor = tabAreas.Concat(langAreas).Any(a => a.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+            SetUpHeader();
+            SetUpAnimation();
+            dock.Paint += PaintDock;
+            dock.MouseClick += ClickDock;
+            dock.MouseMove += (s, e) => Hand(dock, dockAreas.Any(a => a.Contains(e.Location)));
             home.Paint += PaintHome;
             home.MouseClick += ClickHome;
-            home.MouseMove += (s, e) => home.Cursor = powerArea.Contains(e.Location) || copyAreas.Any(a => a.Key.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+            home.MouseMove += (s, e) =>
+            {
+                bool over = powerArea.Contains(e.Location);
+                if (over != hovering) { hovering = over; animation.Start(); }
+                Hand(home, over || copyAreas.Any(a => a.Key.Contains(e.Location)));
+            };
+            about.Paint += PaintAbout;
+            about.MouseClick += ClickAbout;
+            about.MouseMove += (s, e) => Hand(about, linkAreas.Any(a => a.Key.Contains(e.Location)));
 
             menu.Items.Add("", null, (s, e) => ShowWindow());
             menu.Items.Add("", null, (s, e) => { exiting = true; Close(); });
@@ -131,23 +167,43 @@ namespace LanProxy
             refresh.Tick += (s, e) => RefreshView();
             refresh.Start();
             FormClosing += OnClosingWindow;
+            HandleCreated += (s, e) => StyleFrame();
 
             ApplyLanguage();
             UpdateState();
+        }
+
+        private static void Hand(Control control, bool over)
+        {
+            control.Cursor = over ? Cursors.Hand : Cursors.Default;
         }
 
         // ---------- pages ----------
 
         private void BuildDevicesPage()
         {
-            devices.Padding = new Padding(S(16), S(8), S(16), S(16));
+            devices.Padding = new Padding(S(16), S(8), S(16), S(4));
             connections.Font = smallFont;
-            foreach (var width in new[] { 125, 85, 180, 80, 70 }) connections.Columns.Add("", S(width));
+            foreach (var width in new[] { 115, 80, 150, 70, 68 }) connections.Columns.Add("", S(width));
+            columnNames.Height = S(30);
+            columnNames.Paint += (s, e) =>
+            {
+                int left = 0;
+                foreach (ColumnHeader column in connections.Columns)
+                {
+                    var cell = M(columnNames.ClientSize.Width, new Rectangle(left, 0, column.Width, columnNames.Height));
+                    Theme.Text(e.Graphics, column.Text, smallFont, Theme.Muted, cell, Near, L.Rtl);
+                    left += column.Width;
+                }
+            };
+            Theme.Dark(connections);
             activeTitle.Height = logTitle.Height = S(30);
             log.Font = smallFont;
-            var logBox = new Panel { Dock = DockStyle.Bottom, Height = S(170), BackColor = Theme.Soft, Padding = new Padding(S(8)) };
+            Theme.Dark(log);
+            var logBox = new Panel { Dock = DockStyle.Bottom, Height = S(160), BackColor = Theme.Surface, Padding = new Padding(S(8)) };
             logBox.Controls.Add(log);
             devices.Controls.Add(connections);
+            devices.Controls.Add(columnNames);
             devices.Controls.Add(activeTitle);
             devices.Controls.Add(logTitle);
             devices.Controls.Add(logBox);
@@ -155,23 +211,24 @@ namespace LanProxy
 
         private void BuildSettingsPage()
         {
-            options.Padding = new Padding(S(24), S(12), S(24), S(12));
+            options.Padding = new Padding(S(24), S(4), S(24), S(4));
+            Theme.Dark(options);
             var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             var keys = new[] { "httpPort", "socksPort", "allowed", "user", "password" };
             var inputs = new Control[] { httpPort, socksPort, allowed, user, password };
             for (int i = 0; i < keys.Length; i++)
             {
-                var caption = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, S(8), 0, 0), Font = smallFont };
+                var caption = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, S(6), 0, 0), Font = smallFont };
                 captions[keys[i]] = caption;
                 inputs[i].Dock = DockStyle.Top;
                 table.Controls.Add(caption);
                 table.Controls.Add(inputs[i]);
             }
-            autoStartProxy.Margin = new Padding(0, S(16), 0, 0);
-            lockedHint.Margin = new Padding(0, S(8), 0, 0);
+            autoStartProxy.Margin = new Padding(0, S(12), 0, 0);
+            lockedHint.Margin = new Padding(0, S(6), 0, 0);
             lockedHint.Font = smallFont;
-            firewall.Margin = new Padding(0, S(14), 0, 0);
+            firewall.Margin = new Padding(0, S(10), 0, 0);
             table.Controls.Add(lockedHint);
             table.Controls.Add(autoStartProxy);
             table.Controls.Add(runAtLogon);
@@ -184,8 +241,11 @@ namespace LanProxy
             page = index;
             for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == index;
             header.BringToFront();
-            pages[index].BringToFront(); // the docked page fills what the header leaves
+            dock.BringToFront();
+            pages[index].BringToFront(); // the docked page fills what header and dock leave
+            animation.Start();
             header.Invalidate();
+            dock.Invalidate();
         }
 
         private void ApplyLanguage()
@@ -203,8 +263,11 @@ namespace LanProxy
             logTitle.Text = L.T("log");
             menu.Items[0].Text = L.T("show");
             menu.Items[1].Text = L.T("exit");
+            columnNames.Invalidate();
             header.Invalidate();
+            dock.Invalidate();
             home.Invalidate();
+            about.Invalidate();
             RefreshView();
         }
 
@@ -216,35 +279,61 @@ namespace LanProxy
             return L.Rtl ? new Rectangle(width - r.Right, r.Y, r.Width, r.Height) : r;
         }
 
-        private void PaintHeader(object sender, PaintEventArgs e)
+        private static TextFormatFlags Near { get { return L.Rtl ? TextFormatFlags.Right : TextFormatFlags.Left; } }
+        private static TextFormatFlags Far { get { return L.Rtl ? TextFormatFlags.Left : TextFormatFlags.Right; } }
+
+        private void PaintDock(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int w = header.ClientSize.Width;
-            var logo = M(w, new Rectangle(S(16), S(16), S(30), S(30)));
-            g.DrawIcon(new Icon(Icon, logo.Size), logo);
-            Theme.Text(g, AppName, titleFont, Theme.Ink, M(w, new Rectangle(S(50), S(15), S(110), S(32))),
-                L.Rtl ? TextFormatFlags.Right : TextFormatFlags.Left);
+            int w = dock.ClientSize.Width;
+            var bar = new Rectangle(S(20), S(8), w - S(40), S(62));
+            Theme.Fill(g, Theme.Raised, bar, S(26));
+            using (var pen = new Pen(Theme.Line))
+            using (var path = Theme.Round(bar, S(26))) g.DrawPath(pen, path);
 
-            var names = new[] { L.T("home"), L.T("devices"), L.T("settings") };
-            int tab = S(86), left = (w - 3 * tab) / 2 + S(8);
-            Theme.Fill(g, Theme.Soft, new Rectangle(left - S(3), S(14), 3 * tab + S(6), S(34)), S(17));
-            for (int i = 0; i < 3; i++)
+            var names = new[] { "home", "devices", "settings", "about" };
+            int item = (bar.Width - S(12)) / 4;
+            for (int i = 0; i < 4; i++)
             {
-                tabAreas[i] = new Rectangle(left + (L.Rtl ? 2 - i : i) * tab, S(17), tab, S(28));
-                if (i == page) Theme.Fill(g, Theme.Accent, tabAreas[i], S(14));
-                Theme.Text(g, names[i], smallFont, i == page ? Color.White : Theme.Ink, tabAreas[i], rtl: L.Rtl);
+                dockAreas[i] = new Rectangle(bar.X + S(6) + (L.Rtl ? 3 - i : i) * item, bar.Y + S(5), item, bar.Height - S(10));
+                var color = i == page ? Theme.OnAccent : Theme.Muted;
+                if (i == page) Theme.Fill(g, Theme.Accent, dockAreas[i], S(18));
+                DrawSymbol(g, i, dockAreas[i].X + item / 2, dockAreas[i].Y + S(17), color);
+                Theme.Text(g, L.T(names[i]), tinyFont, color, new Rectangle(dockAreas[i].X, dockAreas[i].Y + S(28), item, S(22)), rtl: L.Rtl);
             }
+        }
 
-            var codes = new[] { "FA", "EN", "DE" };
-            for (int i = 0; i < 3; i++)
+        /// <summary>Draws the dock symbols: house, two screens, sliders and a person.</summary>
+        private void DrawSymbol(Graphics g, int kind, int x, int y, Color color)
+        {
+            using (var pen = new Pen(color, S(2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
-                langAreas[i] = new Rectangle(L.Rtl ? S(12) + i * S(30) : w - S(102) + i * S(30), S(19), S(28), S(24));
-                bool current = L.Codes[i] == L.Code;
-                if (current) Theme.Fill(g, Theme.Halo, langAreas[i], S(8));
-                Theme.Text(g, codes[i], smallFont, current ? Theme.Accent : Theme.Muted, langAreas[i]);
+                if (kind == 0)
+                {
+                    g.DrawLines(pen, new[] { new Point(x - S(9), y), new Point(x, y - S(8)), new Point(x + S(9), y) });
+                    g.DrawLines(pen, new[] { new Point(x - S(6), y - S(1)), new Point(x - S(6), y + S(8)), new Point(x + S(6), y + S(8)), new Point(x + S(6), y - S(1)) });
+                }
+                else if (kind == 1)
+                {
+                    g.DrawRectangle(pen, x - S(10), y - S(7), S(13), S(11));
+                    g.DrawLine(pen, x - S(7), y + S(8), x, y + S(8));
+                    g.DrawRectangle(pen, x + S(5), y - S(3), S(6), S(11));
+                }
+                else if (kind == 2)
+                {
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        g.DrawLine(pen, x - S(9), y + i * S(6), x + S(9), y + i * S(6));
+                        g.DrawEllipse(pen, x + (i == 0 ? S(2) : -S(5)), y + i * S(6) - S(2), S(4), S(4));
+                    }
+                }
+                else
+                {
+                    g.DrawEllipse(pen, x - S(4), y - S(8), S(8), S(8));
+                    g.DrawArc(pen, x - S(8), y + S(2), S(16), S(14), 180, 180);
+                }
             }
-            using (var pen = new Pen(Theme.Line)) g.DrawLine(pen, 0, header.Height - 1, w, header.Height - 1);
         }
 
         private void PaintHome(object sender, PaintEventArgs e)
@@ -254,85 +343,134 @@ namespace LanProxy
             int w = home.ClientSize.Width;
             bool on = server.Running;
 
-            int size = S(150);
-            powerArea = new Rectangle((w - size) / 2, S(34), size, size);
-            using (var halo = new SolidBrush(on ? Theme.Halo : Theme.Line)) g.FillEllipse(halo, powerArea);
-            var inner = Rectangle.Inflate(powerArea, -S(14), -S(14));
-            using (var fill = new SolidBrush(on ? Theme.Accent : Theme.Idle)) g.FillEllipse(fill, inner);
-            using (var pen = new Pen(Color.White, S(7)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            {
-                var sign = Rectangle.Inflate(inner, -S(38), -S(38));
-                g.DrawArc(pen, sign, -55, 290);
-                g.DrawLine(pen, w / 2, sign.Y - S(6), w / 2, sign.Y + sign.Height / 2 - S(4));
-            }
+            PaintPower(g, w);
+            if (e.ClipRectangle.Bottom <= S(184)) return; // an animation frame: only the button moves
 
-            Theme.Text(g, L.T(on ? "on" : "off"), bigFont, Theme.Ink, new Rectangle(0, S(198), w, S(34)), rtl: L.Rtl);
-            Theme.Text(g, L.T(on ? "hintOn" : "hintOff"), smallFont, Theme.Muted, new Rectangle(0, S(232), w, S(24)), rtl: L.Rtl);
+            Theme.Text(g, L.T(on ? "on" : "off"), bigFont, on ? Theme.Ink : Theme.Danger, new Rectangle(0, S(184), w, S(32)), rtl: L.Rtl);
+            Theme.Text(g, L.T(on ? "hintOn" : "hintOff"), smallFont, Theme.Muted, new Rectangle(0, S(216), w, S(22)), rtl: L.Rtl);
 
             copyAreas.Clear();
             var ip = Settings.LanAddresses().Select(a => a.Address.ToString()).FirstOrDefault() ?? "-";
-            PaintAddress(g, "HTTP / HTTPS", ip + ":" + (int)httpPort.Value, S(282), w);
-            PaintAddress(g, "SOCKS5", ip + ":" + (int)socksPort.Value, S(336), w);
-
-            var sessions = server.Sessions.Where(s => s.Target.Length > 0).ToList();
-            var values = new[]
-            {
-                sessions.Select(s => s.Client).Distinct().Count().ToString(),
-                "↑ " + Bytes(server.TotalUp), "↓ " + Bytes(server.TotalDown)
-            };
-            var names = new[] { L.T("devCount"), L.T("sent"), L.T("received") };
-            int column = (w - S(48)) / 3;
-            for (int i = 0; i < 3; i++)
-            {
-                var cell = M(w, new Rectangle(S(24) + i * column, S(410), column, S(40)));
-                Theme.Text(g, values[i], bigFont, Theme.Ink, cell);
-                cell.Y += S(40);
-                cell.Height = S(26);
-                Theme.Text(g, names[i], smallFont, Theme.Muted, cell, rtl: L.Rtl);
-            }
+            PaintAddress(g, "HTTP / HTTPS", ip + ":" + (int)httpPort.Value, S(248), w);
+            PaintAddress(g, "SOCKS5", ip + ":" + (int)socksPort.Value, S(298), w);
+            PaintTraffic(g, new Rectangle(S(24), S(352), w - S(48), S(166)), w);
         }
 
         private void PaintAddress(Graphics g, string name, string address, int top, int width)
         {
-            var card = new Rectangle(S(24), top, width - S(48), S(46));
-            Theme.Fill(g, Theme.Soft, card, S(10));
-            var label = M(width, new Rectangle(card.X + S(14), top, S(130), card.Height));
-            Theme.Text(g, name, normalFont, Theme.Ink, label, L.Rtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-            var copy = M(width, new Rectangle(card.Right - S(40), top + S(12), S(22), S(22)));
-            var value = M(width, new Rectangle(card.Right - S(330), top, S(278), card.Height));
+            var card = new Rectangle(S(24), top, width - S(48), S(44));
+            Theme.Card(g, card, S(12));
+            Theme.Text(g, name, normalFont, Theme.Muted, M(width, new Rectangle(card.X + S(14), top, S(130), card.Height)), Near);
+            var copy = M(width, new Rectangle(card.Right - S(36), top + S(11), S(22), S(22)));
+            var value = M(width, new Rectangle(card.Right - S(300), top, S(256), card.Height));
             bool justCopied = copied == address && (DateTime.Now - copiedAt).TotalSeconds < 2;
-            Theme.Text(g, justCopied ? L.T("copied") : address, normalFont, justCopied ? Theme.Accent : Theme.Ink, value,
-                L.Rtl ? TextFormatFlags.Left : TextFormatFlags.Right, justCopied && L.Rtl);
+            Theme.Text(g, justCopied ? L.T("copied") : address, normalFont, justCopied ? Theme.Accent : Theme.Ink, value, Far,
+                justCopied && L.Rtl);
             using (var pen = new Pen(Theme.Accent, S(2)))
             {
-                g.DrawRectangle(pen, copy.X + S(3), copy.Y + S(3), S(11), S(13));
-                g.DrawLines(pen, new[] { new Point(copy.X + S(8), copy.Y), new Point(copy.Right - S(3), copy.Y), new Point(copy.Right - S(3), copy.Y + S(13)) });
+                g.DrawRectangle(pen, copy.X + S(3), copy.Y + S(5), S(11), S(13));
+                g.DrawLines(pen, new[] { new Point(copy.X + S(8), copy.Y + S(1)), new Point(copy.Right - S(3), copy.Y + S(1)), new Point(copy.Right - S(3), copy.Y + S(14)) });
             }
             copyAreas.Add(new KeyValuePair<Rectangle, string>(card, address));
         }
 
+        private void PaintTraffic(Graphics g, Rectangle card, int width)
+        {
+            Theme.Card(g, card, S(12));
+            int count = server.Sessions.Where(s => s.Target.Length > 0).Select(s => s.Client).Distinct().Count();
+            Theme.Text(g, L.T("traffic"), smallFont, Theme.Muted,
+                M(width, new Rectangle(card.X + S(14), card.Y + S(8), S(150), S(24))), Near, L.Rtl);
+            Theme.Text(g, "↓ " + Bytes(server.TotalDown), normalFont, Theme.Accent,
+                M(width, new Rectangle(card.Right - S(236), card.Y + S(8), S(110), S(24))), Far);
+            Theme.Text(g, "↑ " + Bytes(server.TotalUp), normalFont, Theme.Ink,
+                M(width, new Rectangle(card.Right - S(124), card.Y + S(8), S(110), S(24))), Far);
+
+            var plot = new Rectangle(card.X + S(14), card.Y + S(40), card.Width - S(28), S(86));
+            long top = Math.Max(1024, Math.Max(downHistory.Max(), upHistory.Max()));
+            Func<long[], PointF[]> line = history => history.Select((v, i) =>
+                new PointF(plot.X + i * plot.Width / 59f, plot.Bottom - (float)v / top * (plot.Height - S(4)))).ToArray();
+            var down = line(downHistory);
+            var area = new List<PointF> { new PointF(plot.X, plot.Bottom) };
+            area.AddRange(down);
+            area.Add(new PointF(plot.Right, plot.Bottom));
+            using (var brush = new SolidBrush(Color.FromArgb(40, Theme.Accent))) g.FillPolygon(brush, area.ToArray());
+            using (var pen = new Pen(Theme.Muted, S(1)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, line(upHistory));
+            using (var pen = new Pen(Theme.Accent, S(2)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, down);
+
+            Theme.Text(g, L.T("devCount") + ": " + count, smallFont, Theme.Muted,
+                M(width, new Rectangle(card.X + S(14), card.Bottom - S(32), S(200), S(24))), Near, L.Rtl);
+        }
+
+        private void PaintAbout(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int w = about.ClientSize.Width;
+
+            var avatar = new Rectangle((w - S(176)) / 2, S(14), S(176), S(176));
+            PaintPhoto(g, avatar);
+
+            Theme.Text(g, L.T("author"), bigFont, Theme.Ink, new Rectangle(0, S(204), w, S(34)), rtl: L.Rtl);
+            Theme.Text(g, L.T("maker"), smallFont, Theme.Muted, new Rectangle(0, S(238), w, S(24)), rtl: L.Rtl);
+
+            linkAreas.Clear();
+            PaintLink(g, L.T("website"), "amirrajabzadeh.ir", Website, S(278), w);
+            PaintLink(g, "GitHub", "amirrajabzadeh/LanProxy", Repository, S(330), w);
+
+            Theme.Text(g, L.T("version") + " " + new Version(Application.ProductVersion).ToString(3), smallFont, Theme.Muted,
+                new Rectangle(0, S(402), w, S(24)), rtl: L.Rtl);
+            Theme.Text(g, "MIT License  ©  2026", smallFont, Theme.Muted, new Rectangle(0, S(428), w, S(24)));
+        }
+
+        private Bitmap photo;
+
+        // Scaled once and painted through a brush, which gives the circle a smooth edge.
+        private void PaintPhoto(Graphics g, Rectangle circle)
+        {
+            if (photo == null)
+                using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("photo.jpg"))
+                using (var source = Image.FromStream(stream))
+                {
+                    photo = new Bitmap(circle.Width, circle.Height);
+                    using (var target = Graphics.FromImage(photo))
+                    {
+                        target.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        target.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        target.DrawImage(source, 0, 0, circle.Width, circle.Height);
+                    }
+                }
+            using (var brush = new TextureBrush(photo, WrapMode.TileFlipXY))
+            {
+                brush.TranslateTransform(circle.X, circle.Y);
+                g.FillEllipse(brush, circle);
+            }
+            using (var pen = new Pen(Theme.Accent, S(3))) g.DrawEllipse(pen, circle);
+        }
+
+        private void PaintLink(Graphics g, string name, string shown, string url, int top, int width)
+        {
+            var card = new Rectangle(S(24), top, width - S(48), S(44));
+            Theme.Card(g, card, S(12));
+            Theme.Text(g, name, normalFont, Theme.Muted, M(width, new Rectangle(card.X + S(14), top, S(110), card.Height)), Near, L.Rtl);
+            Theme.Text(g, shown, normalFont, Theme.Accent, M(width, new Rectangle(card.Right - S(300), top, S(286), card.Height)), Far);
+            linkAreas.Add(new KeyValuePair<Rectangle, string>(card, url));
+        }
+
         // ---------- input ----------
 
-        private void ClickHeader(object sender, MouseEventArgs e)
+        private void ClickDock(object sender, MouseEventArgs e)
         {
-            for (int i = 0; i < 3; i++)
-            {
-                if (tabAreas[i].Contains(e.Location)) { ShowPage(i); return; }
-                if (!langAreas[i].Contains(e.Location)) continue;
-                L.Code = L.Codes[i];
-                settings.Language = L.Code;
-                SaveSettings();
-                ApplyLanguage();
-                UpdateState();
-                return;
-            }
+            for (int i = 0; i < 4; i++)
+                if (dockAreas[i].Contains(e.Location)) { ShowPage(i); return; }
         }
 
         private void ClickHome(object sender, MouseEventArgs e)
         {
             if (powerArea.Contains(e.Location))
             {
+                press = 1;
                 if (server.Running) StopProxy(); else StartProxy();
+                animation.Start();
                 return;
             }
             foreach (var area in copyAreas.ToList())
@@ -343,6 +481,17 @@ namespace LanProxy
                 copied = area.Value;
                 copiedAt = DateTime.Now;
                 home.Invalidate();
+                return;
+            }
+        }
+
+        private void ClickAbout(object sender, MouseEventArgs e)
+        {
+            foreach (var area in linkAreas.ToList())
+            {
+                if (!area.Key.Contains(e.Location)) continue;
+                try { Process.Start(area.Value); }
+                catch (System.ComponentModel.Win32Exception ex) { AppendLog(ex.Message); }
                 return;
             }
         }
@@ -416,10 +565,19 @@ namespace LanProxy
             lockedHint.Visible = running;
             tray.Text = AppName + " - " + L.T(running ? "on" : "off");
             home.Invalidate();
+            animation.Start();
         }
 
         private void RefreshView()
         {
+            long down = server.TotalDown, up = server.TotalUp;
+            Array.Copy(downHistory, 1, downHistory, 0, downHistory.Length - 1);
+            Array.Copy(upHistory, 1, upHistory, 0, upHistory.Length - 1);
+            downHistory[downHistory.Length - 1] = down - lastDown;
+            upHistory[upHistory.Length - 1] = up - lastUp;
+            lastDown = down;
+            lastUp = up;
+
             var sessions = server.Sessions.Where(s => s.Target.Length > 0).OrderBy(s => s.Id).ToList();
             activeTitle.Text = L.T("active") + ": " + sessions.Count;
             connections.BeginUpdate();

@@ -7,8 +7,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("LanProxy")]
 [assembly: AssemblyProduct("LanProxy")]
 [assembly: AssemblyDescription("HTTP and SOCKS5 proxy for the local network")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace LanProxy
 {

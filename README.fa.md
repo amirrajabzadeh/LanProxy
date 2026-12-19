@@ -19,7 +19,7 @@
 
 ## نصب
 
-۱. فایل `LanProxy-Setup-1.0.0.exe` را از [بخش Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) دانلود کنید.
+۱. فایل `LanProxy-Setup-1.1.0.exe` را از [بخش Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) دانلود کنید.
 
 ۲. آن را اجرا کنید. به دسترسی Administrator نیاز ندارد.
 

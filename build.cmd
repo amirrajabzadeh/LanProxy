@@ -7,7 +7,8 @@ set CSC="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /cod
 
 %CSC% /out:dist\LanProxy.exe /r:System.Security.dll ^
   /resource:assets\fonts\Vazirmatn-Regular.ttf,Vazirmatn-Regular.ttf ^
-  /resource:assets\fonts\Vazirmatn-Bold.ttf,Vazirmatn-Bold.ttf src\*.cs || exit /b 1
+  /resource:assets\fonts\Vazirmatn-Bold.ttf,Vazirmatn-Bold.ttf ^
+  /resource:assets\app.ico,app.ico /resource:assets\photo.jpg,photo.jpg src\*.cs || exit /b 1
 
-%CSC% /out:dist\LanProxy-Setup-1.0.0.exe ^
+%CSC% /out:dist\LanProxy-Setup-1.1.0.exe ^
   /resource:dist\LanProxy.exe,LanProxy.exe /resource:assets\fonts\OFL.txt,OFL.txt setup\Setup.cs || exit /b 1

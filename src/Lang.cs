@@ -26,6 +26,12 @@ namespace LanProxy
         private static readonly Dictionary<string, string[]> Table = new Dictionary<string, string[]>
         {
             { "home", new[] { "خانه", "Home", "Start" } },
+            { "about", new[] { "درباره", "About", "Info" } },
+            { "author", new[] { "امیر رجب‌زاده", "Amir Rajabzadeh", "Amir Rajabzadeh" } },
+            { "maker", new[] { "سازنده LanProxy", "Creator of LanProxy", "Entwickler von LanProxy" } },
+            { "website", new[] { "وب‌سایت", "Website", "Webseite" } },
+            { "version", new[] { "نسخه", "Version", "Version" } },
+            { "traffic", new[] { "ترافیک زنده", "Live traffic", "Live-Datenverkehr" } },
             { "devices", new[] { "دستگاه‌ها", "Devices", "Geräte" } },
             { "settings", new[] { "تنظیمات", "Settings", "Einstellungen" } },
             { "on", new[] { "متصل و فعال", "Proxy is running", "Proxy ist aktiv" } },

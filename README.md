@@ -17,7 +17,7 @@ A small Windows app that turns your PC into an HTTP/HTTPS and SOCKS5 proxy for t
 
 ## Installation
 
-1. Download `LanProxy-Setup-1.0.0.exe` from [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest).
+1. Download `LanProxy-Setup-1.1.0.exe` from [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest).
 2. Run it. No administrator rights are needed.
 
 Requires Windows 10 or 11. The installer is not code-signed, so Windows SmartScreen may warn you; choose **More info → Run anyway** if you trust the download.

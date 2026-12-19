@@ -13,15 +13,15 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("LanProxy Setup")]
 [assembly: AssemblyProduct("LanProxy")]
 [assembly: AssemblyDescription("Installer for LanProxy")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace LanProxySetup
 {
     internal static class Setup
     {
         private const string Name = "LanProxy";
-        private const string Version = "1.0.0";
+        private const string Version = "1.1.0";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -71,7 +71,7 @@ namespace LanProxySetup
             var install = new Button
             {
                 Bounds = new Rectangle(150, 194, 160, 38), FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(108, 76, 241), ForeColor = Color.White
+                BackColor = Color.FromArgb(255, 214, 10), ForeColor = Color.FromArgb(20, 18, 10)
             };
             install.FlatAppearance.BorderSize = 0;
             languages.SelectedIndexChanged += (s, e) =>

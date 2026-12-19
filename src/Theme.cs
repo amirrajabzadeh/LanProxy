@@ -9,22 +9,33 @@ using System.Windows.Forms;
 
 namespace LanProxy
 {
-    /// <summary>Colors, the embedded Vazirmatn font and drawing helpers.</summary>
+    /// <summary>Dark colors with a yellow accent, the embedded Vazirmatn font and drawing helpers.</summary>
     public static class Theme
     {
-        public static readonly Color Back = Color.White;
-        public static readonly Color Ink = ColorTranslator.FromHtml("#1d1b2e");
-        public static readonly Color Muted = ColorTranslator.FromHtml("#706c8a");
-        public static readonly Color Accent = ColorTranslator.FromHtml("#6c4cf1");
-        public static readonly Color Halo = ColorTranslator.FromHtml("#e4defd");
-        public static readonly Color Soft = ColorTranslator.FromHtml("#f7f6fd");
-        public static readonly Color Line = ColorTranslator.FromHtml("#eeecf8");
-        public static readonly Color Idle = ColorTranslator.FromHtml("#b9b5cc");
+        public static readonly Color Back = Hex("#0b0c10");
+        public static readonly Color Surface = Hex("#14161c");
+        public static readonly Color Raised = Hex("#191b22");
+        public static readonly Color Line = Hex("#262932");
+        public static readonly Color Ink = Hex("#f2f2ee");
+        public static readonly Color Muted = Hex("#8b8f9c");
+        public static readonly Color Accent = Hex("#ffd60a");
+        public static readonly Color AccentDim = Hex("#3a3416");
+        public static readonly Color OnAccent = Hex("#14120a");
+        public static readonly Color Danger = Hex("#ff4d5e");
+        public static readonly Color DangerDim = Hex("#3a181e");
 
         private static readonly PrivateFontCollection Fonts = new PrivateFontCollection();
 
         [DllImport("gdi32.dll")]
         private static extern IntPtr AddFontMemResourceEx(IntPtr data, uint size, IntPtr reserved, out uint count);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr window, string app, string idList);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        private static Color Hex(string value) { return ColorTranslator.FromHtml(value); }
 
         static Theme()
         {
@@ -49,6 +60,19 @@ namespace LanProxy
             return new Font(Fonts.Families[0], size, bold ? FontStyle.Bold : FontStyle.Regular);
         }
 
+        /// <summary>Dark title bar; ignored by Windows versions that do not support it.</summary>
+        public static void DarkTitle(Form form)
+        {
+            int on = 1;
+            DwmSetWindowAttribute(form.Handle, 20, ref on, sizeof(int));
+        }
+
+        /// <summary>Dark scroll bars and input frames for a native control.</summary>
+        public static void Dark(Control control)
+        {
+            control.HandleCreated += (s, e) => SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+        }
+
         public static GraphicsPath Round(Rectangle r, int radius)
         {
             var path = new GraphicsPath();
@@ -66,6 +90,14 @@ namespace LanProxy
             using (var brush = new SolidBrush(color))
             using (var path = Round(r, radius))
                 g.FillPath(brush, path);
+        }
+
+        public static void Card(Graphics g, Rectangle r, int radius)
+        {
+            Fill(g, Surface, r, radius);
+            using (var pen = new Pen(Line))
+            using (var path = Round(r, radius))
+                g.DrawPath(pen, path);
         }
 
         public static void Text(Graphics g, string text, Font font, Color color, Rectangle r,
@@ -93,8 +125,8 @@ namespace LanProxy
         {
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
-            BackColor = Theme.Halo;
-            ForeColor = Theme.Accent;
+            BackColor = Theme.Accent;
+            ForeColor = Theme.OnAccent;
             Cursor = Cursors.Hand;
             AutoSize = true;
             Padding = new Padding(14, 4, 14, 4);

@@ -7,8 +7,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("LanProxy")]
 [assembly: AssemblyProduct("LanProxy")]
 [assembly: AssemblyDescription("HTTP and SOCKS5 proxy for the local network")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace LanProxy
 {
@@ -31,7 +31,7 @@ namespace LanProxy
                 }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                var form = new MainForm(args.Contains("--minimized"));
+                var form = new MainForm(args.Contains("--minimized"), args.Contains("--start"));
                 var context = new ApplicationContext();
                 form.Visible = true;
                 Application.Run(context);

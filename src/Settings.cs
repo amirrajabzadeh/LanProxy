@@ -17,6 +17,7 @@ namespace LanProxy
         public string User = "";
         public string Password = "";
         public bool AutoStartProxy;
+        public bool CheckUpdates = true;
         public string Language = "";
 
         private static string FilePath
@@ -42,6 +43,7 @@ namespace LanProxy
             if (values.TryGetValue("User", out value)) settings.User = value;
             if (values.TryGetValue("Language", out value) && Array.IndexOf(L.Codes, value) >= 0) settings.Language = value;
             if (values.TryGetValue("AutoStartProxy", out value)) settings.AutoStartProxy = value == "True";
+            if (values.TryGetValue("CheckUpdates", out value)) settings.CheckUpdates = value != "False";
             if (values.TryGetValue("Password", out value) && value.Length > 0)
             {
                 try
@@ -67,6 +69,7 @@ namespace LanProxy
                 "User=" + User,
                 "Password=" + secret,
                 "AutoStartProxy=" + AutoStartProxy,
+                "CheckUpdates=" + CheckUpdates,
                 "Language=" + Language
             });
         }

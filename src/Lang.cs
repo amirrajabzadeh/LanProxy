@@ -77,6 +77,18 @@ namespace LanProxy
             { "saveFailed", new[] { "ذخیره تنظیمات ناموفق بود: ", "Could not save settings: ", "Einstellungen konnten nicht gespeichert werden: " } },
             { "fwAdded", new[] { "قانون فایروال اضافه شد", "Firewall rule added", "Firewallregel hinzugefügt" } },
             { "fwFailed", new[] { "افزودن قانون فایروال ناموفق بود", "Could not add the firewall rule", "Firewallregel konnte nicht hinzugefügt werden" } },
+            { "checkUpdate", new[] { "بررسی به‌روزرسانی", "Check for updates", "Nach Updates suchen" } },
+            { "checking", new[] { "در حال بررسی…", "Checking…", "Wird geprüft…" } },
+            { "upToDate", new[] { "برنامه به‌روز است", "You have the latest version", "Die neueste Version ist installiert" } },
+            { "available", new[] { "نسخه {0} منتشر شده است", "Version {0} is available", "Version {0} ist verfügbar" } },
+            { "updateTo", new[] { "به‌روزرسانی به نسخه {0}", "Update to version {0}", "Auf Version {0} aktualisieren" } },
+            { "updateQuestion", new[] { "دانلود و نصب شود؟ برنامه دوباره باز می‌شود.", "Download and install it? LanProxy will restart.", "Herunterladen und installieren? LanProxy startet neu." } },
+            { "updateNow", new[] { "به‌روزرسانی", "Update now", "Jetzt aktualisieren" } },
+            { "later", new[] { "بعداً", "Later", "Später" } },
+            { "downloading", new[] { "در حال دانلود", "Downloading", "Wird heruntergeladen" } },
+            { "checkFailed", new[] { "بررسی به‌روزرسانی ناموفق بود", "Could not check for updates", "Update-Prüfung fehlgeschlagen" } },
+            { "updateFailed", new[] { "به‌روزرسانی ناموفق بود", "The update failed", "Das Update ist fehlgeschlagen" } },
+            { "autoUpdate", new[] { "بررسی خودکار نسخه جدید", "Check for new versions automatically", "Automatisch nach neuen Versionen suchen" } },
             { "fwCancelled", new[] { "افزودن قانون فایروال لغو شد", "Firewall rule cancelled", "Firewallregel abgebrochen" } }
         };
     }

@@ -16,10 +16,11 @@
 - نمایش زنده دستگاه‌های متصل، مقصدها، مصرف و گزارش
 - اجرا کنار ساعت و امکان اجرا با ورود به ویندوز
 - رابط فارسی، انگلیسی و آلمانی
+- نسخه جدید را در گیت‌هاب بررسی می‌کند و با تأیید شما خودش را به‌روز می‌کند
 
 ## نصب
 
-۱. فایل `LanProxy-Setup-1.1.0.exe` را از [بخش Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) دانلود کنید.
+۱. فایل `LanProxy-Setup-1.2.0.exe` را از [بخش Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) دانلود کنید.
 
 ۲. آن را اجرا کنید. به دسترسی Administrator نیاز ندارد.
 

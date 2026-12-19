@@ -1,5 +1,6 @@
 // Per-user installer and uninstaller for LanProxy. Needs no administrator rights.
 //   LanProxy-Setup.exe [/silent] [/dir="C:\path"]
+//   LanProxy-Setup.exe /update /dir="C:\path" [/start]   (used by the program to update itself)
 //   uninstall.exe /uninstall [/silent]
 using System;
 using System.Diagnostics;
@@ -7,21 +8,22 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("LanProxy Setup")]
 [assembly: AssemblyProduct("LanProxy")]
 [assembly: AssemblyDescription("Installer for LanProxy")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace LanProxySetup
 {
     internal static class Setup
     {
         private const string Name = "LanProxy";
-        private const string Version = "1.1.0";
+        private const string Version = "1.2.0";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -43,6 +45,7 @@ namespace LanProxySetup
                 if (args.Contains("/uninstall")) return Uninstall(silent);
                 var folder = given != null ? given.Substring(5).Trim('"')
                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
+                if (args.Contains("/update")) return Update(folder, args.Contains("/start"));
                 if (silent) { Install(folder, true); return 0; }
                 Application.Run(Wizard(folder));
                 return 0;
@@ -53,6 +56,34 @@ namespace LanProxySetup
                 return 1;
             }
         }
+
+        // Replaces the running program: waits until it has exited, installs, and starts it again.
+        private static int Update(string folder, bool startProxy)
+        {
+            var program = Path.Combine(folder, "LanProxy.exe");
+            int result = 0;
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    Install(folder, File.Exists(DesktopLink));
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    bool locked = ex is IOException || ex is UnauthorizedAccessException;
+                    if (locked && attempt < 60) { System.Threading.Thread.Sleep(500); continue; }
+                    MessageBox.Show(ex.Message, Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    result = 1;
+                    break;
+                }
+            }
+            if (File.Exists(program)) Process.Start(program, startProxy ? "--start" : "");
+            return result;
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int change, uint flags, IntPtr first, IntPtr second);
 
         private static Form Wizard(string folder)
         {
@@ -144,6 +175,8 @@ namespace LanProxySetup
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
+            // Without this Windows may keep showing the icon of the previous version.
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         }
 
         private static void Extract(string resource, string target)

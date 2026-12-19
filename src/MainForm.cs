@@ -37,6 +37,7 @@ namespace LanProxy
         private readonly TextBox password = Input(new TextBox { MaxLength = 100, UseSystemPasswordChar = true });
         private readonly CheckBox autoStartProxy = new CheckBox { AutoSize = true };
         private readonly CheckBox runAtLogon = new CheckBox { AutoSize = true };
+        private readonly CheckBox checkUpdates = new CheckBox { AutoSize = true };
         private readonly FlatButton firewall = new FlatButton();
         private readonly Label lockedHint = new Label { AutoSize = true, ForeColor = Theme.Muted };
         private readonly Dictionary<string, Label> captions = new Dictionary<string, Label>();
@@ -59,6 +60,7 @@ namespace LanProxy
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly Timer refresh = new Timer { Interval = 1000 };
         private readonly bool startHidden;
+        private readonly bool startProxy; // after an update: the proxy was running
         private bool exiting;
 
         // Bytes per second over the last minute, for the chart.
@@ -92,8 +94,9 @@ namespace LanProxy
 
         private int S(int value) { return (int)Math.Round(value * scale); }
 
-        public MainForm(bool startHidden)
+        public MainForm(bool startHidden, bool startProxy = false)
         {
+            this.startProxy = startProxy;
             this.startHidden = startHidden;
             if (settings.Language.Length > 0) L.Code = settings.Language;
             using (var g = CreateGraphics()) scale = g.DpiX / 96f;
@@ -126,6 +129,7 @@ namespace LanProxy
             user.Text = settings.User;
             password.Text = settings.Password;
             autoStartProxy.Checked = settings.AutoStartProxy;
+            checkUpdates.Checked = settings.CheckUpdates;
             using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
                 runAtLogon.Checked = key != null && (key.GetValue(AppName) as string ?? "").IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -139,6 +143,7 @@ namespace LanProxy
 
             SetUpHeader();
             SetUpAnimation();
+            SetUpUpdates();
             dock.Paint += PaintDock;
             dock.MouseClick += ClickDock;
             dock.MouseMove += (s, e) => Hand(dock, dockAreas.Any(a => a.Contains(e.Location)));
@@ -152,7 +157,7 @@ namespace LanProxy
             };
             about.Paint += PaintAbout;
             about.MouseClick += ClickAbout;
-            about.MouseMove += (s, e) => Hand(about, linkAreas.Any(a => a.Key.Contains(e.Location)));
+            about.MouseMove += (s, e) => Hand(about, updateArea.Contains(e.Location) || linkAreas.Any(a => a.Key.Contains(e.Location)));
 
             menu.Items.Add("", null, (s, e) => ShowWindow());
             menu.Items.Add("", null, (s, e) => { exiting = true; Close(); });
@@ -163,6 +168,7 @@ namespace LanProxy
             firewall.Click += (s, e) => AddFirewallRule();
             runAtLogon.CheckedChanged += (s, e) => SetRunAtLogon(runAtLogon.Checked);
             autoStartProxy.CheckedChanged += (s, e) => { settings.AutoStartProxy = autoStartProxy.Checked; SaveSettings(); };
+            checkUpdates.CheckedChanged += (s, e) => { settings.CheckUpdates = checkUpdates.Checked; SaveSettings(); };
             server.Log += AppendLog;
             refresh.Tick += (s, e) => RefreshView();
             refresh.Start();
@@ -232,6 +238,7 @@ namespace LanProxy
             table.Controls.Add(lockedHint);
             table.Controls.Add(autoStartProxy);
             table.Controls.Add(runAtLogon);
+            table.Controls.Add(checkUpdates);
             table.Controls.Add(firewall);
             options.Controls.Add(table);
         }
@@ -258,6 +265,7 @@ namespace LanProxy
             for (int i = 0; i < columns.Length; i++) connections.Columns[i].Text = L.T(columns[i]);
             autoStartProxy.Text = L.T("autoStart");
             runAtLogon.Text = L.T("runLogon");
+            checkUpdates.Text = L.T("autoUpdate");
             firewall.Text = L.T("firewall");
             lockedHint.Text = L.T("locked");
             logTitle.Text = L.T("log");
@@ -417,9 +425,11 @@ namespace LanProxy
             PaintLink(g, L.T("website"), "amirrajabzadeh.ir", Website, S(278), w);
             PaintLink(g, "GitHub", "amirrajabzadeh/LanProxy", Repository, S(330), w);
 
-            Theme.Text(g, L.T("version") + " " + new Version(Application.ProductVersion).ToString(3), smallFont, Theme.Muted,
-                new Rectangle(0, S(402), w, S(24)), rtl: L.Rtl);
-            Theme.Text(g, "MIT License  ©  2026", smallFont, Theme.Muted, new Rectangle(0, S(428), w, S(24)));
+            PaintUpdate(g, S(382), w);
+
+            Theme.Text(g, L.T("version") + " " + Installed, smallFont, Theme.Muted,
+                new Rectangle(0, S(440), w, S(24)), rtl: L.Rtl);
+            Theme.Text(g, "MIT License  ©  2026", smallFont, Theme.Muted, new Rectangle(0, S(466), w, S(24)));
         }
 
         private Bitmap photo;
@@ -487,6 +497,7 @@ namespace LanProxy
 
         private void ClickAbout(object sender, MouseEventArgs e)
         {
+            if (ClickUpdate(e.Location)) return;
             foreach (var area in linkAreas.ToList())
             {
                 if (!area.Key.Contains(e.Location)) continue;
@@ -504,7 +515,7 @@ namespace LanProxy
             {
                 firstShow = false;
                 if (!IsHandleCreated) CreateHandle();
-                if (settings.AutoStartProxy) StartProxy();
+                if (settings.AutoStartProxy || startProxy) StartProxy();
                 if (startHidden && server.Running) value = false;
             }
             base.SetVisibleCore(value);

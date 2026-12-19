@@ -44,6 +44,10 @@
 - دستور BIND و قطعه‌بندی UDP در SOCKS5 پشتیبانی نمی‌شوند.
 - پورت‌های پروکسی را روی مودم به اینترنت فوروارد نکنید.
 
+## مجوز
+
+[MIT](LICENSE)
+
 ## فونت
 
 [وزیرمتن](https://github.com/rastikerdar/vazirmatn) ساخته صابر راستی‌کردار، با [مجوز SIL OFL](assets/fonts/OFL.txt).

@@ -39,6 +39,10 @@ Run `build.cmd`. It uses the C# compiler included with Windows and writes the ap
 - SOCKS5 BIND and UDP fragmentation are not supported.
 - Do not forward the proxy ports from your router to the internet.
 
+## License
+
+[MIT](LICENSE)
+
 ## Credits
 
 [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font by Saber Rastikerdar, [SIL Open Font License](assets/fonts/OFL.txt).

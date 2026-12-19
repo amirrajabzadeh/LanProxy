@@ -39,6 +39,10 @@ Benötigt Windows 10 oder 11. Das Installationsprogramm ist nicht signiert, desh
 - SOCKS5 BIND und UDP-Fragmentierung werden nicht unterstützt.
 - Die Proxy-Ports nicht am Router ins Internet weiterleiten.
 
+## Lizenz
+
+[MIT](LICENSE)
+
 ## Schrift
 
 [Vazirmatn](https://github.com/rastikerdar/vazirmatn) von Saber Rastikerdar, [SIL Open Font License](assets/fonts/OFL.txt).

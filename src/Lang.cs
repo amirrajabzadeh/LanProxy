@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace LanProxy
+{
+    /// <summary>Texts in Persian, English and German.</summary>
+    public static class L
+    {
+        public static readonly string[] Codes = { "fa", "en", "de" };
+        public static string Code = Default();
+        public static bool Rtl { get { return Code == "fa"; } }
+
+        private static string Default()
+        {
+            var system = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return system == "fa" || system == "de" ? system : "en";
+        }
+
+        public static string T(string key)
+        {
+            string[] value;
+            return Table.TryGetValue(key, out value) ? value[Math.Max(0, Array.IndexOf(Codes, Code))] : key;
+        }
+
+        private static readonly Dictionary<string, string[]> Table = new Dictionary<string, string[]>
+        {
+            { "home", new[] { "خانه", "Home", "Start" } },
+            { "devices", new[] { "دستگاه‌ها", "Devices", "Geräte" } },
+            { "settings", new[] { "تنظیمات", "Settings", "Einstellungen" } },
+            { "on", new[] { "متصل و فعال", "Proxy is running", "Proxy ist aktiv" } },
+            { "off", new[] { "پروکسی خاموش است", "Proxy is off", "Proxy ist aus" } },
+            { "hintOn", new[] { "برای خاموش کردن، دکمه را بزنید", "Press the button to stop", "Zum Stoppen die Taste drücken" } },
+            { "hintOff", new[] { "برای روشن کردن، دکمه را بزنید", "Press the button to start", "Zum Starten die Taste drücken" } },
+            { "copied", new[] { "کپی شد", "Copied", "Kopiert" } },
+            { "devCount", new[] { "دستگاه", "Devices", "Geräte" } },
+            { "sent", new[] { "ارسال", "Sent", "Gesendet" } },
+            { "received", new[] { "دریافت", "Received", "Empfangen" } },
+            { "device", new[] { "دستگاه", "Device", "Gerät" } },
+            { "type", new[] { "نوع", "Type", "Typ" } },
+            { "target", new[] { "مقصد", "Destination", "Ziel" } },
+            { "data", new[] { "حجم", "Data", "Menge" } },
+            { "time", new[] { "مدت", "Time", "Dauer" } },
+            { "active", new[] { "اتصال‌های فعال", "Active connections", "Aktive Verbindungen" } },
+            { "log", new[] { "گزارش", "Log", "Protokoll" } },
+            { "httpPort", new[] { "پورت HTTP/HTTPS", "HTTP/HTTPS port", "HTTP/HTTPS-Port" } },
+            { "socksPort", new[] { "پورت SOCKS5", "SOCKS5 port", "SOCKS5-Port" } },
+            { "allowed", new[] { "رنج‌های مجاز", "Allowed ranges", "Erlaubte Bereiche" } },
+            { "user", new[] { "نام کاربری (اختیاری)", "Username (optional)", "Benutzername (optional)" } },
+            { "password", new[] { "رمز عبور", "Password", "Passwort" } },
+            { "autoStart", new[] { "روشن شدن خودکار پروکسی", "Start proxy automatically", "Proxy automatisch starten" } },
+            { "runLogon", new[] { "اجرا با ورود به ویندوز", "Run at Windows sign-in", "Bei Windows-Anmeldung starten" } },
+            { "firewall", new[] { "افزودن قانون فایروال", "Add firewall rule", "Firewallregel hinzufügen" } },
+            { "locked", new[] { "برای تغییر، اول پروکسی را خاموش کنید.", "Stop the proxy to change these values.", "Zum Ändern zuerst den Proxy stoppen." } },
+            { "show", new[] { "نمایش", "Open", "Öffnen" } },
+            { "exit", new[] { "خروج", "Exit", "Beenden" } },
+            { "tray", new[] { "برنامه کنار ساعت در حال اجراست. برای بستن، «خروج» را بزنید.", "Still running next to the clock. Choose Exit there to close it.", "Läuft weiter im Infobereich. Zum Schließen dort „Beenden“ wählen." } },
+            { "running", new[] { "LanProxy در حال اجراست. آیکن آن را کنار ساعت ببینید.", "LanProxy is already running. Look for its icon next to the clock.", "LanProxy läuft bereits. Das Symbol steht im Infobereich." } },
+            { "needRange", new[] { "حداقل یک رنج مجاز وارد کنید، مثلا 192.168.1.0/24", "Enter at least one allowed range, for example 192.168.1.0/24", "Mindestens einen erlaubten Bereich eingeben, z. B. 192.168.1.0/24" } },
+            { "samePorts", new[] { "دو پورت باید متفاوت باشند", "The two ports must differ", "Die beiden Ports müssen verschieden sein" } },
+            { "needPassword", new[] { "برای نام کاربری، رمز هم وارد کنید", "Enter a password for this username", "Für diesen Benutzernamen ein Passwort eingeben" } },
+            { "portBusy", new[] { "پورت توسط برنامه دیگری استفاده شده است. پورت دیگری انتخاب کنید.", "Another program uses this port. Choose a different one.", "Der Port wird von einem anderen Programm verwendet. Bitte einen anderen wählen." } },
+            { "badRange", new[] { "رنج نامعتبر است: ", "Invalid range: ", "Ungültiger Bereich: " } },
+            { "started", new[] { "پروکسی روشن شد", "Proxy started", "Proxy gestartet" } },
+            { "stopped", new[] { "پروکسی خاموش شد", "Proxy stopped", "Proxy gestoppt" } },
+            { "rejected", new[] { "اتصال رد شد (خارج از رنج مجاز): ", "Rejected (outside allowed ranges): ", "Abgewiesen (außerhalb der erlaubten Bereiche): " } },
+            { "noName", new[] { "نام پیدا نشد: ", "Name not found: ", "Name nicht gefunden: " } },
+            { "forbidden", new[] { "مقصد مجاز نیست: ", "Destination not allowed: ", "Ziel nicht erlaubt: " } },
+            { "timeout", new[] { "مقصد پاسخ نداد", "Destination did not answer", "Ziel antwortet nicht" } },
+            { "bigHead", new[] { "سرآیند درخواست خیلی بزرگ است", "Request header is too large", "Anfrage-Header ist zu groß" } },
+            { "saveFailed", new[] { "ذخیره تنظیمات ناموفق بود: ", "Could not save settings: ", "Einstellungen konnten nicht gespeichert werden: " } },
+            { "fwAdded", new[] { "قانون فایروال اضافه شد", "Firewall rule added", "Firewallregel hinzugefügt" } },
+            { "fwFailed", new[] { "افزودن قانون فایروال ناموفق بود", "Could not add the firewall rule", "Firewallregel konnte nicht hinzugefügt werden" } },
+            { "fwCancelled", new[] { "افزودن قانون فایروال لغو شد", "Firewall rule cancelled", "Firewallregel abgebrochen" } }
+        };
+    }
+}

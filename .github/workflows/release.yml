@@ -1,0 +1,44 @@
+# Pushing a tag such as v1.4.0 builds the installer and publishes the release.
+# The release notes are the message of the (annotated) tag.
+# A change to this file alone only builds, which checks that building still works.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: cmd
+        run: build.cmd
+
+      - name: Check that the installer matches the tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $expected = "dist/LanProxy-Setup-$($env:GITHUB_REF_NAME.TrimStart('v')).exe"
+          if (-not (Test-Path $expected)) {
+            throw "The tag is $env:GITHUB_REF_NAME but the build did not produce $expected. Update the version first."
+          }
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # checkout leaves out the tag message
+          git fetch --force origin "refs/tags/${env:GITHUB_REF_NAME}:refs/tags/${env:GITHUB_REF_NAME}"
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME "dist/LanProxy-Setup-$version.exe" --verify-tag --title "LanProxy $version" --notes-from-tag

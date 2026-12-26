@@ -30,8 +30,7 @@ namespace LanProxy
         private Panel[] pages;
         private int page;
 
-        private readonly NumericUpDown httpPort = new NumericUpDown { Minimum = 1, Maximum = 65535 };
-        private readonly NumericUpDown socksPort = new NumericUpDown { Minimum = 1, Maximum = 65535 };
+        private readonly NumericUpDown port = new NumericUpDown { Minimum = 1, Maximum = 65535 };
         private readonly TextBox allowed = Input(new TextBox());
         private readonly TextBox user = Input(new TextBox { MaxLength = 100 });
         private readonly TextBox password = Input(new TextBox { MaxLength = 100, UseSystemPasswordChar = true });
@@ -116,9 +115,8 @@ namespace LanProxy
             header.Height = S(56);
             dock.Height = S(80);
 
-            httpPort.Value = settings.HttpPort;
-            socksPort.Value = settings.SocksPort;
-            foreach (var number in new[] { httpPort, socksPort })
+            port.Value = settings.Port;
+            foreach (var number in new[] { port })
             {
                 number.BackColor = Theme.Surface;
                 number.ForeColor = Theme.Ink;
@@ -221,8 +219,8 @@ namespace LanProxy
             Theme.Dark(options);
             var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            var keys = new[] { "httpPort", "socksPort", "allowed", "user", "password" };
-            var inputs = new Control[] { httpPort, socksPort, allowed, user, password };
+            var keys = new[] { "port", "allowed", "user", "password" };
+            var inputs = new Control[] { port, allowed, user, password };
             for (int i = 0; i < keys.Length; i++)
             {
                 var caption = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, S(6), 0, 0), Font = smallFont };
@@ -359,16 +357,15 @@ namespace LanProxy
 
             copyAreas.Clear();
             var ip = Settings.LanAddresses().Select(a => a.Address.ToString()).FirstOrDefault() ?? "-";
-            PaintAddress(g, "HTTP / HTTPS", ip + ":" + (int)httpPort.Value, S(248), w);
-            PaintAddress(g, "SOCKS5", ip + ":" + (int)socksPort.Value, S(298), w);
-            PaintTraffic(g, new Rectangle(S(24), S(352), w - S(48), S(166)), w);
+            PaintAddress(g, "HTTP · SOCKS5", ip + ":" + (int)port.Value, S(248), w);
+            PaintTraffic(g, new Rectangle(S(24), S(302), w - S(48), S(216)), w);
         }
 
         private void PaintAddress(Graphics g, string name, string address, int top, int width)
         {
             var card = new Rectangle(S(24), top, width - S(48), S(44));
             Theme.Card(g, card, S(12));
-            Theme.Text(g, name, normalFont, Theme.Muted, M(width, new Rectangle(card.X + S(14), top, S(130), card.Height)), Near);
+            Theme.Text(g, name, normalFont, Theme.Muted, M(width, new Rectangle(card.X + S(14), top, S(165), card.Height)), Near);
             var copy = M(width, new Rectangle(card.Right - S(36), top + S(11), S(22), S(22)));
             var value = M(width, new Rectangle(card.Right - S(300), top, S(256), card.Height));
             bool justCopied = copied == address && (DateTime.Now - copiedAt).TotalSeconds < 2;
@@ -393,7 +390,7 @@ namespace LanProxy
             Theme.Text(g, "↑ " + Bytes(server.TotalUp), normalFont, Theme.Ink,
                 M(width, new Rectangle(card.Right - S(124), card.Y + S(8), S(110), S(24))), Far);
 
-            var plot = new Rectangle(card.X + S(14), card.Y + S(40), card.Width - S(28), S(86));
+            var plot = new Rectangle(card.X + S(14), card.Y + S(40), card.Width - S(28), card.Height - S(80));
             long top = Math.Max(1024, Math.Max(downHistory.Max(), upHistory.Max()));
             Func<long[], PointF[]> line = history => history.Select((v, i) =>
                 new PointF(plot.X + i * plot.Width / 59f, plot.Bottom - (float)v / top * (plot.Height - S(4)))).ToArray();
@@ -529,19 +526,15 @@ namespace LanProxy
             {
                 var proxy = new ProxyOptions
                 {
-                    HttpPort = (int)httpPort.Value,
-                    SocksPort = (int)socksPort.Value,
+                    Port = (int)port.Value,
                     Allowed = Subnet.ParseList(allowed.Text),
                     User = user.Text.Trim(),
                     Password = password.Text
                 };
-                if (proxy.Allowed.Count == 0) throw new FormatException(L.T("needRange"));
-                if (proxy.HttpPort == proxy.SocksPort) throw new FormatException(L.T("samePorts"));
                 if (proxy.RequireAuth && proxy.Password.Length == 0) throw new FormatException(L.T("needPassword"));
                 server.Start(proxy);
 
-                settings.HttpPort = proxy.HttpPort;
-                settings.SocksPort = proxy.SocksPort;
+                settings.Port = proxy.Port;
                 settings.Allowed = allowed.Text.Trim();
                 settings.User = proxy.User;
                 settings.Password = proxy.Password;
@@ -549,11 +542,22 @@ namespace LanProxy
             }
             catch (SocketException ex)
             {
-                Fail(ex.SocketErrorCode == SocketError.AddressAlreadyInUse || ex.SocketErrorCode == SocketError.AccessDenied
-                    ? L.T("portBusy") : ex.Message);
+                Fail(PortError(ex));
             }
             catch (FormatException ex) { Fail(ex.Message); }
             UpdateState();
+        }
+
+        /// <summary>Says which program holds the port, when Windows can tell.</summary>
+        private string PortError(SocketException ex)
+        {
+            if (ex.SocketErrorCode != SocketError.AddressAlreadyInUse && ex.SocketErrorCode != SocketError.AccessDenied)
+                return ex.Message;
+            int number = (int)port.Value;
+            var owner = PortOwner.Find(number);
+            if (owner != null) return string.Format(L.T("portOwner"), number, owner);
+            // refused although nothing listens: Windows keeps some ranges for itself
+            return string.Format(L.T(ex.SocketErrorCode == SocketError.AccessDenied ? "portReserved" : "portBusy"), number);
         }
 
         private void StopProxy()
@@ -572,7 +576,7 @@ namespace LanProxy
         private void UpdateState()
         {
             bool running = server.Running;
-            foreach (var control in new Control[] { httpPort, socksPort, allowed, user, password }) control.Enabled = !running;
+            foreach (var control in new Control[] { port, allowed, user, password }) control.Enabled = !running;
             lockedHint.Visible = running;
             tray.Text = AppName + " - " + L.T(running ? "on" : "off");
             home.Invalidate();
@@ -609,9 +613,9 @@ namespace LanProxy
         private static string Bytes(long bytes)
         {
             if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
-            if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("0.0") + " MB";
-            return (bytes / 1073741824.0).ToString("0.00") + " GB";
+            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KB";
+            if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+            return (bytes / 1073741824.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " GB";
         }
 
         private void AppendLog(string message)
@@ -647,8 +651,10 @@ namespace LanProxy
         {
             try
             {
+                // With no allowed ranges every address may connect, so the firewall must not narrow it.
+                var remote = allowed.Text.Trim().Length == 0 ? "any" : "localsubnet";
                 var info = new ProcessStartInfo("netsh.exe",
-                    "advfirewall firewall add rule name=\"" + AppName + "\" dir=in action=allow enable=yes remoteip=localsubnet program=\"" +
+                    "advfirewall firewall add rule name=\"" + AppName + "\" dir=in action=allow enable=yes remoteip=" + remote + " program=\"" +
                     Application.ExecutablePath + "\"")
                 { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
                 using (var process = Process.Start(info))

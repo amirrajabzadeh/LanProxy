@@ -15,15 +15,15 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("LanProxy Setup")]
 [assembly: AssemblyProduct("LanProxy")]
 [assembly: AssemblyDescription("Installer for LanProxy")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace LanProxySetup
 {
     internal static class Setup
     {
         private const string Name = "LanProxy";
-        private const string Version = "1.2.0";
+        private const string Version = "1.3.0";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 

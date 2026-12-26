@@ -56,8 +56,7 @@ namespace LanProxy
 
     public sealed class ProxyOptions
     {
-        public int HttpPort = 8080;
-        public int SocksPort = 1080;
+        public int Port = 8080; // HTTP, HTTPS and SOCKS5
         public List<Subnet> Allowed = new List<Subnet>();
         public string User = "";
         public string Password = "";
@@ -104,8 +103,7 @@ namespace LanProxy
         private const int MaxSessions = 1000;
 
         private readonly ConcurrentDictionary<int, Session> sessions = new ConcurrentDictionary<int, Session>();
-        private TcpListener httpListener;
-        private TcpListener socksListener;
+        private TcpListener listener;
         private ProxyOptions options;
         private int nextId;
         private long totalUp;
@@ -122,70 +120,70 @@ namespace LanProxy
         {
             if (Running) return;
             options = newOptions;
-            var http = new TcpListener(IPAddress.Any, options.HttpPort);
-            var socks = new TcpListener(IPAddress.Any, options.SocksPort);
-            http.ExclusiveAddressUse = true;
-            socks.ExclusiveAddressUse = true;
-            try
-            {
-                http.Start();
-                socks.Start();
-            }
-            catch
-            {
-                http.Stop();
-                socks.Stop();
-                throw;
-            }
-            httpListener = http;
-            socksListener = socks;
+            var started = new TcpListener(IPAddress.Any, options.Port);
+            started.ExclusiveAddressUse = true;
+            started.Start();
+            listener = started;
             Running = true;
-            Accept(http, "HTTP", HandleHttp);
-            Accept(socks, "SOCKS5", HandleSocks);
-            Log(L.T("started") + " (HTTP " + options.HttpPort + ", SOCKS5 " + options.SocksPort + ")");
+            Accept(started);
+            Log(L.T("started") + " (HTTP + SOCKS5 " + options.Port + ")");
+            if (options.Allowed.Count == 0 && !options.RequireAuth) Log(L.T("openToAll"));
         }
 
         public void Stop()
         {
             if (!Running) return;
             Running = false;
-            httpListener.Stop();
-            socksListener.Stop();
+            listener.Stop();
             foreach (var session in sessions.Values) session.Close();
             Log(L.T("stopped"));
         }
 
-        private async void Accept(TcpListener listener, string protocol, Func<Session, TcpClient, Task> handler)
+        private async void Accept(TcpListener server)
         {
             while (Running)
             {
                 TcpClient client;
-                try { client = await listener.AcceptTcpClientAsync(); }
+                try { client = await server.AcceptTcpClientAsync(); }
                 catch (ObjectDisposedException) { return; }
                 catch (InvalidOperationException) { return; }
                 catch (SocketException) { if (!Running) return; continue; }
-                Serve(client, protocol, handler);
+                Serve(client);
             }
         }
 
-        private async void Serve(TcpClient client, string protocol, Func<Session, TcpClient, Task> handler)
+        private async void Serve(TcpClient client)
         {
             Session session = null;
             try
             {
                 var address = ((IPEndPoint)client.Client.RemoteEndPoint).Address;
-                if (!options.Allowed.Any(s => s.Contains(address)))
+                // An empty list means that every address may connect.
+                if (options.Allowed.Count > 0 && !options.Allowed.Any(s => s.Contains(address)))
                 {
                     Log(L.T("rejected") + address);
                     return;
                 }
                 if (sessions.Count >= MaxSessions) return;
 
-                session = new Session { Id = Interlocked.Increment(ref nextId), Client = address.ToString(), Protocol = protocol };
+                session = new Session { Id = Interlocked.Increment(ref nextId), Client = address.ToString(), Protocol = "" };
                 session.Own(client);
                 sessions[session.Id] = session;
                 client.NoDelay = true;
-                await handler(session, client);
+                // Both protocols share the port: a SOCKS5 greeting starts with 5, an HTTP request with a letter.
+                var first = new byte[1];
+                using (new Timer(_ => client.Close(), null, HandshakeTimeoutMs, Timeout.Infinite))
+                    if (await client.GetStream().ReadAsync(first, 0, 1) == 0) return;
+                if (first[0] == 5)
+                {
+                    session.Protocol = "SOCKS5";
+                    await HandleSocks(session, client);
+                }
+                else
+                {
+                    session.Protocol = "HTTP";
+                    await HandleHttp(session, client, first[0]);
+                }
             }
             catch (Exception ex)
             {
@@ -314,11 +312,12 @@ namespace LanProxy
         // ---------- HTTP / HTTPS ----------
 
         // Reads one byte at a time so that nothing after the header block is consumed.
-        private static async Task<string> ReadHead(Stream stream)
+        private static async Task<string> ReadHead(Stream stream, byte first)
         {
             var head = new MemoryStream();
+            head.WriteByte(first);
             var one = new byte[1];
-            int matched = 0;
+            int matched = first == '\r' ? 1 : 0;
             while (matched < 4)
             {
                 if (await stream.ReadAsync(one, 0, 1) == 0) return null;
@@ -344,12 +343,12 @@ namespace LanProxy
                                     h.Substring(h.IndexOf(':') + 1).Trim() == expected);
         }
 
-        private async Task HandleHttp(Session session, TcpClient client)
+        private async Task HandleHttp(Session session, TcpClient client, byte first)
         {
             var stream = client.GetStream();
             string head;
             using (new Timer(_ => client.Close(), null, HandshakeTimeoutMs, Timeout.Infinite))
-                head = await ReadHead(stream);
+                head = await ReadHead(stream, first);
             if (head == null) return;
 
             var lines = head.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
@@ -432,9 +431,8 @@ namespace LanProxy
 
         private async Task<bool> SocksLogin(Stream stream)
         {
-            var greeting = await ReadExact(stream, 2);
-            if (greeting[0] != 5) return false;
-            var methods = await ReadExact(stream, greeting[1]);
+            var count = await ReadExact(stream, 1);
+            var methods = await ReadExact(stream, count[0]);
             byte method = options.RequireAuth ? (byte)2 : (byte)0;
             bool supported = methods.Contains(method);
             await stream.WriteAsync(new byte[] { 5, supported ? method : (byte)0xFF }, 0, 2);

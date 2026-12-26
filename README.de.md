@@ -8,7 +8,8 @@ Eine kleine Windows-App, die den eigenen PC zum HTTP/HTTPS- und SOCKS5-Proxy fü
 
 ## Funktionen
 
-- HTTP, HTTPS (CONNECT) und SOCKS5 (TCP und UDP)
+- HTTP, HTTPS (CONNECT) und SOCKS5 (TCP und UDP) auf einem gemeinsamen Port
+- Optionale Beschränkung auf Adressbereiche (leer = alle); nennt das Programm, das den Port belegt
 - Starten und Stoppen mit einer Taste
 - Zugriff nur aus erlaubten Adressbereichen, optional mit Benutzername und Passwort
 - Live-Ansicht der verbundenen Geräte, Ziele, Datenmengen und Protokoll
@@ -18,7 +19,7 @@ Eine kleine Windows-App, die den eigenen PC zum HTTP/HTTPS- und SOCKS5-Proxy fü
 
 ## Installation
 
-1. `LanProxy-Setup-1.2.0.exe` unter [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) herunterladen.
+1. `LanProxy-Setup-1.3.0.exe` unter [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) herunterladen.
 2. Ausführen. Administratorrechte sind nicht nötig.
 
 Benötigt Windows 10 oder 11. Das Installationsprogramm ist nicht signiert, deshalb kann Windows SmartScreen warnen. Wenn Sie dem Download vertrauen: **Weitere Informationen → Trotzdem ausführen**.
@@ -26,7 +27,7 @@ Benötigt Windows 10 oder 11. Das Installationsprogramm ist nicht signiert, desh
 ## Verwendung
 
 1. LanProxy öffnen und die runde Taste drücken.
-2. Auf dem anderen Gerät die angezeigte Adresse und den Port als Proxy eintragen (Standard: HTTP `8080`, SOCKS5 `1080`).
+2. Auf dem anderen Gerät die angezeigte Adresse und den Port als HTTP- oder SOCKS5-Proxy eintragen (Standard: `8080`). Ohne Bereich und Passwort kann jedes Gerät, das den PC erreicht, den Proxy nutzen.
 3. Falls keine Verbindung zustande kommt: **Einstellungen → Firewallregel hinzufügen**. Läuft auf dem PC ein VPN, dort den LAN-Zugriff erlauben.
 
 ## Selbst bauen
@@ -38,7 +39,7 @@ Benötigt Windows 10 oder 11. Das Installationsprogramm ist nicht signiert, desh
 - Der Proxy-PC selbst ist über den Proxy nicht erreichbar.
 - Benutzername und Passwort werden im lokalen Netz unverschlüsselt übertragen. Nur in vertrauenswürdigen Netzen verwenden.
 - SOCKS5 BIND und UDP-Fragmentierung werden nicht unterstützt.
-- Die Proxy-Ports nicht am Router ins Internet weiterleiten.
+- Den Proxy-Port nicht am Router ins Internet weiterleiten.
 
 ## Lizenz
 

@@ -11,8 +11,7 @@ namespace LanProxy
     /// <summary>Settings kept in settings.ini next to the program. The password is encrypted with DPAPI.</summary>
     public sealed class Settings
     {
-        public int HttpPort = 8080;
-        public int SocksPort = 1080;
+        public int Port = 8080;
         public string Allowed = DetectSubnets();
         public string User = "";
         public string Password = "";
@@ -37,8 +36,9 @@ namespace LanProxy
             }
             string value;
             int number;
-            if (values.TryGetValue("HttpPort", out value) && int.TryParse(value, out number) && number > 0 && number < 65536) settings.HttpPort = number;
-            if (values.TryGetValue("SocksPort", out value) && int.TryParse(value, out number) && number > 0 && number < 65536) settings.SocksPort = number;
+            // Up to 1.2.0 there were two ports; the HTTP one carries over.
+            if ((values.TryGetValue("Port", out value) || values.TryGetValue("HttpPort", out value)) &&
+                int.TryParse(value, out number) && number > 0 && number < 65536) settings.Port = number;
             if (values.TryGetValue("Allowed", out value)) settings.Allowed = value;
             if (values.TryGetValue("User", out value)) settings.User = value;
             if (values.TryGetValue("Language", out value) && Array.IndexOf(L.Codes, value) >= 0) settings.Language = value;
@@ -63,8 +63,7 @@ namespace LanProxy
                 ProtectedData.Protect(Encoding.UTF8.GetBytes(Password), null, DataProtectionScope.CurrentUser));
             File.WriteAllLines(FilePath, new[]
             {
-                "HttpPort=" + HttpPort,
-                "SocksPort=" + SocksPort,
+                "Port=" + Port,
                 "Allowed=" + Allowed,
                 "User=" + User,
                 "Password=" + secret,

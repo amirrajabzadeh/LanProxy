@@ -39,7 +39,7 @@ namespace LanProxy
             double now = clock.Elapsed.TotalSeconds;
             float passed = (float)Math.Min(0.05, now - lastFrame);
             lastFrame = now;
-            bool running = server.Running;
+            bool running = Active;
             if (running && !wasRunning) onSince = now;
             wasRunning = running;
             bool shown = Visible && WindowState != FormWindowState.Minimized && page == 0;
@@ -65,9 +65,9 @@ namespace LanProxy
         private void PaintPower(Graphics g, int width)
         {
             float on = power * power * (3 - 2 * power); // ease in and out
-            float since = server.Running && wasRunning ? (float)(clock.Elapsed.TotalSeconds - onSince) : Burst;
+            float since = Active && wasRunning ? (float)(clock.Elapsed.TotalSeconds - onSince) : Burst;
             // 1 while connecting, fading to 0 shortly before the button comes to rest
-            float activity = server.Running ? Math.Max(0, Math.Min(1, (Burst - since) / 0.8f)) : 0;
+            float activity = Active ? Math.Max(0, Math.Min(1, (Burst - since) / 0.8f)) : 0;
             float progress = Math.Max(0, Math.Min(1, since / Burst));
             var color = Mix(Theme.Danger, Theme.Accent, on);
             var dim = Mix(Theme.DangerDim, Theme.AccentDim, on);

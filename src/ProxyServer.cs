@@ -104,6 +104,7 @@ namespace LanProxy
 
         private readonly ConcurrentDictionary<int, Session> sessions = new ConcurrentDictionary<int, Session>();
         private TcpListener listener;
+        private UdpClient discovery;
         private ProxyOptions options;
         private int nextId;
         private long totalUp;
@@ -126,6 +127,9 @@ namespace LanProxy
             listener = started;
             Running = true;
             Accept(started);
+            // Clients of the same network can then find this server by themselves.
+            try { discovery = Discovery.Respond(options); }
+            catch (SocketException ex) { Log("UDP " + Discovery.UdpPort + " : " + ex.Message); }
             Log(L.T("started") + " (HTTP + SOCKS5 " + options.Port + ")");
             if (options.Allowed.Count == 0 && !options.RequireAuth) Log(L.T("openToAll"));
         }
@@ -135,6 +139,8 @@ namespace LanProxy
             if (!Running) return;
             Running = false;
             listener.Stop();
+            if (discovery != null) discovery.Close();
+            discovery = null;
             foreach (var session in sessions.Values) session.Close();
             Log(L.T("stopped"));
         }

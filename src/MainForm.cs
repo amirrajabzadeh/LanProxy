@@ -19,6 +19,8 @@ namespace LanProxy
 
         private readonly ProxyServer server = new ProxyServer();
         private readonly Settings settings = Settings.Load();
+        private readonly bool client; // connects to a server instead of being one
+        private AppList appList;
         private readonly float scale;
 
         private readonly Canvas header = new Canvas { Dock = DockStyle.Top };
@@ -61,6 +63,7 @@ namespace LanProxy
         private readonly bool startHidden;
         private readonly bool startProxy; // after an update: the proxy was running
         private bool exiting;
+        private int ticks;
 
         // Bytes per second over the last minute, for the chart.
         private readonly long[] downHistory = new long[60];
@@ -97,6 +100,7 @@ namespace LanProxy
         {
             this.startProxy = startProxy;
             this.startHidden = startHidden;
+            client = settings.Role == "client";
             if (settings.Language.Length > 0) L.Code = settings.Language;
             using (var g = CreateGraphics()) scale = g.DpiX / 96f;
 
@@ -132,8 +136,14 @@ namespace LanProxy
                 runAtLogon.Checked = key != null && (key.GetValue(AppName) as string ?? "").IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
 
             BuildDevicesPage();
+            if (client)
+            {
+                appList = new AppList(settings, S, normalFont, smallFont) { Dock = DockStyle.Fill };
+                appList.Changed += () => { SaveSettings(); Reapply(); };
+                SetUpClient();
+            }
             BuildSettingsPage();
-            pages = new Panel[] { home, devices, options, about };
+            pages = new Panel[] { home, client ? (Panel)appList : devices, options, about };
             Controls.AddRange(pages);
             Controls.Add(header);
             Controls.Add(dock);
@@ -145,13 +155,13 @@ namespace LanProxy
             dock.Paint += PaintDock;
             dock.MouseClick += ClickDock;
             dock.MouseMove += (s, e) => Hand(dock, dockAreas.Any(a => a.Contains(e.Location)));
-            home.Paint += PaintHome;
-            home.MouseClick += ClickHome;
+            if (client) { home.Paint += PaintClientHome; home.MouseClick += ClickClientHome; }
+            else { home.Paint += PaintHome; home.MouseClick += ClickHome; }
             home.MouseMove += (s, e) =>
             {
                 bool over = powerArea.Contains(e.Location);
                 if (over != hovering) { hovering = over; animation.Start(); }
-                Hand(home, over || copyAreas.Any(a => a.Key.Contains(e.Location)));
+                Hand(home, over || (client ? OverClientHome(e.Location) : copyAreas.Any(a => a.Key.Contains(e.Location))));
             };
             about.Paint += PaintAbout;
             about.MouseClick += ClickAbout;
@@ -168,6 +178,7 @@ namespace LanProxy
             autoStartProxy.CheckedChanged += (s, e) => { settings.AutoStartProxy = autoStartProxy.Checked; SaveSettings(); };
             checkUpdates.CheckedChanged += (s, e) => { settings.CheckUpdates = checkUpdates.Checked; SaveSettings(); };
             server.Log += AppendLog;
+            switchRole.Click += (s, e) => SwitchRole();
             refresh.Tick += (s, e) => RefreshView();
             refresh.Start();
             FormClosing += OnClosingWindow;
@@ -219,8 +230,8 @@ namespace LanProxy
             Theme.Dark(options);
             var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            var keys = new[] { "port", "allowed", "user", "password" };
-            var inputs = new Control[] { port, allowed, user, password };
+            var keys = client ? new[] { "serverAddress", "user", "password", "direct" } : new[] { "port", "allowed", "user", "password" };
+            var inputs = client ? new Control[] { serverBox, user, password, directBox } : new Control[] { port, allowed, user, password };
             for (int i = 0; i < keys.Length; i++)
             {
                 var caption = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, S(6), 0, 0), Font = smallFont };
@@ -233,11 +244,26 @@ namespace LanProxy
             lockedHint.Margin = new Padding(0, S(6), 0, 0);
             lockedHint.Font = smallFont;
             firewall.Margin = new Padding(0, S(10), 0, 0);
-            table.Controls.Add(lockedHint);
+            switchRole.Margin = new Padding(0, S(10), 0, 0);
+            switchRole.BackColor = Theme.Line;
+            switchRole.ForeColor = Theme.Ink;
+            if (!client) table.Controls.Add(lockedHint);
             table.Controls.Add(autoStartProxy);
+            if (client) table.Controls.Add(remoteNames);
             table.Controls.Add(runAtLogon);
             table.Controls.Add(checkUpdates);
-            table.Controls.Add(firewall);
+            if (!client) table.Controls.Add(firewall);
+            table.Controls.Add(switchRole);
+            if (client)
+            {
+                logTitle.Dock = DockStyle.Top;
+                logTitle.Margin = new Padding(0, S(8), 0, 0);
+                log.Font = smallFont;
+                var box = new Panel { Dock = DockStyle.Top, Height = S(120), BackColor = Theme.Surface, Padding = new Padding(S(8)) };
+                box.Controls.Add(log);
+                table.Controls.Add(logTitle);
+                table.Controls.Add(box);
+            }
             options.Controls.Add(table);
         }
 
@@ -248,6 +274,7 @@ namespace LanProxy
             header.BringToFront();
             dock.BringToFront();
             pages[index].BringToFront(); // the docked page fills what header and dock leave
+            if (client && index == 1) appList.Reload();
             animation.Start();
             header.Invalidate();
             dock.Invalidate();
@@ -261,7 +288,10 @@ namespace LanProxy
             foreach (var pair in captions) pair.Value.Text = L.T(pair.Key);
             var columns = new[] { "device", "type", "target", "data", "time" };
             for (int i = 0; i < columns.Length; i++) connections.Columns[i].Text = L.T(columns[i]);
-            autoStartProxy.Text = L.T("autoStart");
+            autoStartProxy.Text = L.T(client ? "autoConnect" : "autoStart");
+            remoteNames.Text = L.T("remoteNames");
+            switchRole.Text = L.T(client ? "beServer" : "beClient");
+            if (client) appList.Label(L.T("searchProgram"));
             runAtLogon.Text = L.T("runLogon");
             checkUpdates.Text = L.T("autoUpdate");
             firewall.Text = L.T("firewall");
@@ -298,14 +328,14 @@ namespace LanProxy
             using (var pen = new Pen(Theme.Line))
             using (var path = Theme.Round(bar, S(26))) g.DrawPath(pen, path);
 
-            var names = new[] { "home", "devices", "settings", "about" };
+            var names = new[] { "home", client ? "apps" : "devices", "settings", "about" };
             int item = (bar.Width - S(12)) / 4;
             for (int i = 0; i < 4; i++)
             {
                 dockAreas[i] = new Rectangle(bar.X + S(6) + (L.Rtl ? 3 - i : i) * item, bar.Y + S(5), item, bar.Height - S(10));
                 var color = i == page ? Theme.OnAccent : Theme.Muted;
                 if (i == page) Theme.Fill(g, Theme.Accent, dockAreas[i], S(18));
-                DrawSymbol(g, i, dockAreas[i].X + item / 2, dockAreas[i].Y + S(17), color);
+                DrawSymbol(g, client && i == 1 ? 4 : i, dockAreas[i].X + item / 2, dockAreas[i].Y + S(17), color);
                 Theme.Text(g, L.T(names[i]), tinyFont, color, new Rectangle(dockAreas[i].X, dockAreas[i].Y + S(28), item, S(22)), rtl: L.Rtl);
             }
         }
@@ -333,6 +363,11 @@ namespace LanProxy
                         g.DrawLine(pen, x - S(9), y + i * S(6), x + S(9), y + i * S(6));
                         g.DrawEllipse(pen, x + (i == 0 ? S(2) : -S(5)), y + i * S(6) - S(2), S(4), S(4));
                     }
+                }
+                else if (kind == 4)
+                {
+                    for (int i = 0; i < 4; i++)
+                        g.DrawRectangle(pen, x - S(8) + (i % 2) * S(10), y - S(8) + (i / 2) * S(10), S(6), S(6));
                 }
                 else
                 {
@@ -390,7 +425,14 @@ namespace LanProxy
             Theme.Text(g, "↑ " + Bytes(server.TotalUp), normalFont, Theme.Ink,
                 M(width, new Rectangle(card.Right - S(124), card.Y + S(8), S(110), S(24))), Far);
 
-            var plot = new Rectangle(card.X + S(14), card.Y + S(40), card.Width - S(28), card.Height - S(80));
+            PaintLines(g, new Rectangle(card.X + S(14), card.Y + S(40), card.Width - S(28), card.Height - S(80)));
+
+            Theme.Text(g, L.T("devCount") + ": " + count, smallFont, Theme.Muted,
+                M(width, new Rectangle(card.X + S(14), card.Bottom - S(32), S(200), S(24))), Near, L.Rtl);
+        }
+
+        private void PaintLines(Graphics g, Rectangle plot)
+        {
             long top = Math.Max(1024, Math.Max(downHistory.Max(), upHistory.Max()));
             Func<long[], PointF[]> line = history => history.Select((v, i) =>
                 new PointF(plot.X + i * plot.Width / 59f, plot.Bottom - (float)v / top * (plot.Height - S(4)))).ToArray();
@@ -401,9 +443,6 @@ namespace LanProxy
             using (var brush = new SolidBrush(Color.FromArgb(40, Theme.Accent))) g.FillPolygon(brush, area.ToArray());
             using (var pen = new Pen(Theme.Muted, S(1)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, line(upHistory));
             using (var pen = new Pen(Theme.Accent, S(2)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, down);
-
-            Theme.Text(g, L.T("devCount") + ": " + count, smallFont, Theme.Muted,
-                M(width, new Rectangle(card.X + S(14), card.Bottom - S(32), S(200), S(24))), Near, L.Rtl);
         }
 
         private void PaintAbout(object sender, PaintEventArgs e)
@@ -512,8 +551,17 @@ namespace LanProxy
             {
                 firstShow = false;
                 if (!IsHandleCreated) CreateHandle();
-                if (settings.AutoStartProxy || startProxy) StartProxy();
-                if (startHidden && server.Running) value = false;
+                if (client)
+                {
+                    bool unattended = startHidden;
+                    if (settings.AutoStartProxy || startProxy) BeginInvoke(new Action(() => Connect(unattended)));
+                    if (startHidden) value = false;
+                }
+                else
+                {
+                    if (settings.AutoStartProxy || startProxy) StartProxy();
+                    if (startHidden && server.Running) value = false;
+                }
             }
             base.SetVisibleCore(value);
         }
@@ -575,17 +623,23 @@ namespace LanProxy
 
         private void UpdateState()
         {
-            bool running = server.Running;
-            foreach (var control in new Control[] { port, allowed, user, password }) control.Enabled = !running;
-            lockedHint.Visible = running;
-            tray.Text = AppName + " - " + L.T(running ? "on" : "off");
+            bool running = Active;
+            var locked = client ? new Control[] { serverBox, user, password } : new Control[] { port, allowed, user, password };
+            foreach (var control in locked) control.Enabled = !running;
+            lockedHint.Visible = running && !client;
+            tray.Text = AppName + " - " + L.T(client ? running ? "cOn" : "cOff" : running ? "on" : "off");
             home.Invalidate();
             animation.Start();
         }
 
         private void RefreshView()
         {
-            long down = server.TotalDown, up = server.TotalUp;
+            if (client)
+            {
+                CountClient();
+                if (++ticks % 3 == 1) DetectHotspot();
+            }
+            long down = client ? engine.TotalDown : server.TotalDown, up = client ? engine.TotalUp : server.TotalUp;
             Array.Copy(downHistory, 1, downHistory, 0, downHistory.Length - 1);
             Array.Copy(upHistory, 1, upHistory, 0, upHistory.Length - 1);
             downHistory[downHistory.Length - 1] = down - lastDown;
@@ -616,6 +670,18 @@ namespace LanProxy
             if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KB";
             if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
             return (bytes / 1073741824.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (client && page == 1) appList.Wheel(e.Delta);
+        }
+
+        private async void CountClient()
+        {
+            try { await engine.Count(); }
+            catch (Exception ex) { AppendLog(ex.Message); }
         }
 
         private void AppendLog(string message)
@@ -676,7 +742,7 @@ namespace LanProxy
         // Closing the window keeps a running proxy alive in the tray.
         private void OnClosingWindow(object sender, FormClosingEventArgs e)
         {
-            if (!exiting && server.Running && e.CloseReason == CloseReason.UserClosing)
+            if (!exiting && Active && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
                 Hide();
@@ -684,6 +750,7 @@ namespace LanProxy
                 return;
             }
             server.Stop();
+            engine.Stop();
             tray.Visible = false;
             tray.Dispose();
             Application.ExitThread();

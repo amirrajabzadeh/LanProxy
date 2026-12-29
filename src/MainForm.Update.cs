@@ -97,7 +97,7 @@ namespace LanProxy
             try
             {
                 var installer = await Updater.Download(latest, percent => { downloaded = percent; about.Invalidate(); });
-                var arguments = "/update /dir=\"" + folder + "\"" + (server.Running ? " /start" : "");
+                var arguments = "/update /dir=\"" + folder + "\"" + (Active ? " /start" : "");
                 Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = false });
             }
             catch (Exception ex)

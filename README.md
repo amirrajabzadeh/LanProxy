@@ -17,6 +17,16 @@ A small Windows app that turns your PC into an HTTP/HTTPS and SOCKS5 proxy for t
 - Interface in Persian, English and German
 - Checks GitHub for a new version and updates itself after you agree
 
+## Client mode (2.0)
+
+Install LanProxy on a second Windows computer and choose **Client**. It finds the server in the same network (or enter `IP:port`) and sends through it **everything**, **only the chosen programs**, or **everything except them**.
+
+- Connecting needs administrator approval, because a virtual network adapter is created.
+- On the first connection the open-source engine [sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0, about 30 MB) is downloaded from its official release through your server and checked against a fixed checksum.
+- Local addresses and the company domain stay direct. Site names are looked up through the server by default.
+- Do not use it together with another VPN on the client. When the server is connected to the client's own Windows hotspot, **chosen programs** and **all except** use [ProxiFyre](https://github.com/wiresock/proxifyre) (AGPL-3.0) with the Windows Packet Filter driver (restart the hotspot after it is installed), **everything** works as usual but local resources become unreachable. In that setup "all except" covers installed programs (and whatever they start); Windows' own programs stay direct. The driver stays after uninstalling LanProxy; remove it in Windows under Installed apps.
+- `ping` does not go through the server.
+
 ## Installation
 
 1. Download `LanProxy-Setup-1.3.0.exe` from [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest).

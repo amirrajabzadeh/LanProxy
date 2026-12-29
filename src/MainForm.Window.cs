@@ -85,7 +85,7 @@ namespace LanProxy
             g.SmoothingMode = SmoothingMode.AntiAlias;
             int w = header.ClientSize.Width;
             Logo.Draw(g, M(w, new Rectangle(S(18), S(13), S(30), S(30))));
-            var title = page == 3 ? L.T("about") : page == 2 ? L.T("settings") : page == 1 ? L.T("devices") : AppName;
+            var title = page == 3 ? L.T("about") : page == 2 ? L.T("settings") : page == 1 ? L.T(client ? "apps" : "devices") : AppName;
             Theme.Text(g, title, titleFont, Theme.Ink, M(w, new Rectangle(S(56), S(12), S(200), S(32))), Near, L.Rtl);
 
             closeArea = M(w, new Rectangle(w - S(44), S(13), S(30), S(30)));

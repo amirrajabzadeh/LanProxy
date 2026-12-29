@@ -19,6 +19,16 @@ namespace LanProxy
         public bool CheckUpdates = true;
         public string Language = "";
 
+        public string Role = "";        // "server", "client", or not chosen yet
+        public string Server = "";      // client: address:port of the server
+        public string ClientUser = "";
+        public string ClientPassword = "";
+        public string Mode = "selected";
+        public string Apps = "";        // path|1|path|0 …
+        public string Direct = "";
+        public bool RemoteNames = true;
+        public bool KillSwitch = true;
+
         private static string FilePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.ini"); }
@@ -44,32 +54,60 @@ namespace LanProxy
             if (values.TryGetValue("Language", out value) && Array.IndexOf(L.Codes, value) >= 0) settings.Language = value;
             if (values.TryGetValue("AutoStartProxy", out value)) settings.AutoStartProxy = value == "True";
             if (values.TryGetValue("CheckUpdates", out value)) settings.CheckUpdates = value != "False";
+            // Keep the user name: a lost password must not silently switch authentication off.
             if (values.TryGetValue("Password", out value) && value.Length > 0)
-            {
-                try
-                {
-                    var plain = ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser);
-                    settings.Password = Encoding.UTF8.GetString(plain);
-                }
-                // Keep the user name: a lost password must not silently switch authentication off.
-                catch (Exception) { settings.Password = Guid.NewGuid().ToString("N"); }
-            }
+                settings.Password = Open(value) ?? Guid.NewGuid().ToString("N");
+
+            if (values.TryGetValue("Role", out value) && (value == "server" || value == "client")) settings.Role = value;
+            // Settings written before there was a choice belong to a server.
+            else if (values.ContainsKey("Port") || values.ContainsKey("HttpPort")) settings.Role = "server";
+            if (values.TryGetValue("Server", out value)) settings.Server = value;
+            if (values.TryGetValue("ClientUser", out value)) settings.ClientUser = value;
+            if (values.TryGetValue("ClientPassword", out value) && value.Length > 0) settings.ClientPassword = Open(value) ?? "";
+            if (values.TryGetValue("Mode", out value) && (value == "all" || value == "except")) settings.Mode = value;
+            if (values.TryGetValue("Apps", out value)) settings.Apps = value;
+            if (values.TryGetValue("Direct", out value)) settings.Direct = value;
+            if (values.TryGetValue("RemoteNames", out value)) settings.RemoteNames = value != "False";
+            if (values.TryGetValue("KillSwitch", out value)) settings.KillSwitch = value != "False";
             return settings;
+        }
+
+        private static string Open(string stored)
+        {
+            try
+            {
+                var plain = ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(plain);
+            }
+            catch (Exception) { return null; }
+        }
+
+        private static string Seal(string plain)
+        {
+            return plain.Length == 0 ? "" : Convert.ToBase64String(
+                ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, DataProtectionScope.CurrentUser));
         }
 
         public void Save()
         {
-            var secret = Password.Length == 0 ? "" : Convert.ToBase64String(
-                ProtectedData.Protect(Encoding.UTF8.GetBytes(Password), null, DataProtectionScope.CurrentUser));
             File.WriteAllLines(FilePath, new[]
             {
                 "Port=" + Port,
                 "Allowed=" + Allowed,
                 "User=" + User,
-                "Password=" + secret,
+                "Password=" + Seal(Password),
                 "AutoStartProxy=" + AutoStartProxy,
                 "CheckUpdates=" + CheckUpdates,
-                "Language=" + Language
+                "Language=" + Language,
+                "Role=" + Role,
+                "Server=" + Server,
+                "ClientUser=" + ClientUser,
+                "ClientPassword=" + Seal(ClientPassword),
+                "Mode=" + Mode,
+                "Apps=" + Apps,
+                "Direct=" + Direct,
+                "RemoteNames=" + RemoteNames,
+                "KillSwitch=" + KillSwitch
             });
         }
 

@@ -17,6 +17,16 @@ Eine kleine Windows-App, die den eigenen PC zum HTTP/HTTPS- und SOCKS5-Proxy fü
 - Oberfläche auf Persisch, Englisch und Deutsch
 - Prüft auf GitHub auf neue Versionen und aktualisiert sich nach Zustimmung selbst
 
+## Clientmodus (2.0)
+
+Installieren Sie LanProxy auf einem zweiten Windows-PC und wählen Sie **Client**. Er findet den Server im selben Netz (oder `IP:Port` eingeben) und leitet **alles**, **nur die gewählten Programme** oder **alles außer ihnen** darüber.
+
+- Zum Verbinden ist eine Administratorbestätigung nötig, weil ein virtueller Netzwerkadapter angelegt wird.
+- Bei der ersten Verbindung wird die Open-Source-Engine [sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0, ca. 30 MB) aus dem offiziellen Release über Ihren Server geladen und mit einer festen Prüfsumme geprüft.
+- Lokale Adressen und die Firmendomain bleiben direkt. Namen werden standardmäßig über den Server aufgelöst.
+- Nicht zusammen mit einem anderen VPN auf dem Client verwenden. Hängt der Server am Windows-Hotspot des Clients, nutzen **gewählte Programme** und **alle außer** [ProxiFyre](https://github.com/wiresock/proxifyre) (AGPL-3.0) mit dem Treiber Windows Packet Filter (danach den Hotspot neu starten), **alles** funktioniert, aber lokale Ressourcen sind nicht erreichbar. „Alle außer“ umfasst dann die installierten Programme (und was sie starten); Windows-eigene bleiben direkt. Der Treiber bleibt nach der Deinstallation; unter „Installierte Apps“ entfernen.
+- `ping` läuft nicht über den Server.
+
 ## Installation
 
 1. `LanProxy-Setup-1.3.0.exe` unter [Releases](https://github.com/amirrajabzadeh/LanProxy/releases/latest) herunterladen.

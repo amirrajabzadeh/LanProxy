@@ -19,6 +19,8 @@ Eine kleine Windows-App, die den eigenen PC zum HTTP/HTTPS- und SOCKS5-Proxy fü
 
 ## Clientmodus (2.0)
 
+<img src="docs/client-de.png" alt="Startseite des Clients" width="390"> <img src="docs/apps-de.png" alt="Programmliste" width="390">
+
 Installieren Sie LanProxy auf einem zweiten Windows-PC und wählen Sie **Client**. Er findet den Server im selben Netz (oder `IP:Port` eingeben) und leitet **alles**, **nur die gewählten Programme** oder **alles außer ihnen** darüber.
 
 - Zum Verbinden ist eine Administratorbestätigung nötig, weil ein virtueller Netzwerkadapter angelegt wird.
